@@ -1,4 +1,6 @@
 "use strict";
+// Opening the checked-out HTML in Finder has no server origin or WebSocket.
+if (location.protocol === "file:") location.replace("http://127.0.0.1:8095/");
 const $ = (id) => document.getElementById(id);
 function node(tag, cls, text) {
   const e = document.createElement(tag);
@@ -108,9 +110,13 @@ const notice = (text) => ($("notice").textContent = text);
 const elapsed = (start) => Math.floor((Date.now() - start) / 1000);
 const fmt = (n) => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
 function switchTo(t) {
+  if (t !== "voice") stopCheck();
   tab = t;
   if (t === "admin") send("dashboard");
-  if (t === "voice") send("sync");
+  if (t === "voice") {
+    checkingUntil = Date.now() + 120000;
+    send("sync");
+  }
   render();
 }
 document
@@ -124,11 +130,19 @@ $("show").onclick = () => {
 $("logout").onclick = () => location.reload();
 $("login").onsubmit = async (e) => {
   e.preventDefault();
+  if (location.protocol === "file:") return;
+  const code = $("code").value.trim();
+  if (!code || /^(AIza|AQ\.)/.test(code)) {
+    $("error").textContent =
+      "აქ შეიყვანეთ დემოს წვდომის კოდი. Gemini-ის გასაღები მხოლოდ Mac-ზე დააყენეთ.";
+    $("code").value = "";
+    return;
+  }
   $("error").textContent = "";
   $("enter").disabled = true;
   authKey = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode($("code").value.trim()),
+    new TextEncoder().encode(code),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -189,6 +203,10 @@ async function connect() {
         if (d.call && !state.call) callTime = Date.now();
         if (!d.saved) $("smsok").checked = false;
         if (d.preview) $("preview").textContent = d.preview;
+        if (!state.gemini && d.gemini && state.history && tab === "voice")
+          notice(
+            "გასაღები დაემატა. ხმოვანი კავშირისთვის დააჭირეთ „საუბრის დაწყებას“.",
+          );
         state = d;
         render();
       } else if (d.type === "notice") {
@@ -268,13 +286,23 @@ function render() {
   $("stop").hidden = !busy;
   if (busy && tab !== "voice") $("controls").prepend($("stop"));
   else $("mute").parentElement.append($("stop"));
-  $("start").hidden = busy;
+  $("start").hidden = busy || !s.gemini;
+  $("setup").hidden = s.gemini;
+  $("wave").hidden = !s.gemini;
+  $("micCheck").hidden = busy;
+  $("setupHint").textContent = ["127.0.0.1", "localhost"].includes(
+    location.hostname,
+  )
+    ? "Mac-ზე გახსენით ~/Projects/NIA-GPI-DEMO/Set-Gemini.command და ჩასვით GPIProject-ის გასაღები. ჩატში ნუ ჩაწერთ."
+    : "დემოს მფლობელმა უნდა დააკავშიროს Gemini სერვერზე. მანამდე ჩატში აირჩიეთ მომსახურება.";
   $("mute").hidden = !live;
   $("stop").hidden = !busy;
   $("voice").classList.toggle("live", live);
   $("voiceinfo").textContent = s.gemini
-    ? "Gemini Live · მაქსიმუმ 3 წუთი"
-    : "ხმოვანი საუბრისთვის საჭიროა Gemini-ის გასაღები. ჩატის სცენარები ხელმისაწვდომია.";
+    ? s.call
+      ? "ჯერ დაასრულეთ ზარის სიმულაცია."
+      : "Gemini Live · მაქსიმუმ 3 წუთი"
+    : "ხმა გამორთულია · Gemini-ის გასაღები აკლია";
   $("calling").hidden = !s.call;
   $("call").disabled = busy;
   $("timer").textContent = "სიმულაცია · " + fmt(elapsed(callTime));
@@ -353,6 +381,7 @@ $("goSMS").onclick = () => {
   $("sms").scrollIntoView({ block: "center" });
 };
 $("reset").onclick = () => {
+  stopCheck();
   cleanup();
   notice("");
   $("preview").textContent = "";
@@ -426,7 +455,100 @@ function cleanup() {
   $("mute").replaceChildren();
   icon($("mute"), "mic-off");
 }
+let checkingUntil = 0,
+  micTest = null;
+$("recheck").onclick = () => {
+  checkingUntil = Date.now() + 120000;
+  notice("თუ გასაღები უკვე შეიყვანეთ, საუბრის ღილაკი ავტომატურად გამოჩნდება.");
+  send("sync");
+};
+setInterval(() => {
+  if (
+    tab === "voice" &&
+    state.history &&
+    !state.gemini &&
+    !document.hidden &&
+    Date.now() < checkingUntil &&
+    socket?.readyState === 1
+  )
+    send("sync");
+}, 4500);
+function micError(err) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode)
+    return "ამ ბრაუზერში აუდიო მიუწვდომელია. გახსენით დემო Chrome-ში.";
+  if (err.name === "NotAllowedError")
+    return "მიკროფონზე წვდომა აკრძალულია. დაუშვით წვდომა ბრაუზერისა და Mac-ის პარამეტრებში.";
+  if (err.name === "NotFoundError") return "მიკროფონი ვერ მოიძებნა.";
+  if (err.name === "NotReadableError")
+    return "მიკროფონი დაკავებულია ან მოწყობილობა მიუწვდომელია.";
+  return "აუდიო ვერ ჩაირთო. სცადეთ Chrome-ში და შეამოწმეთ მიკროფონის ნებართვა.";
+}
+function stopCheck(message = "") {
+  const test = micTest;
+  micTest = null;
+  clearTimeout(test?.timer);
+  test?.stream?.getTracks().forEach((t) => t.stop());
+  test?.source?.disconnect();
+  test?.context?.close();
+  $("checkMic").textContent = "მიკროფონის შემოწმება";
+  $("level").hidden = true;
+  $("micResult").textContent = message;
+}
+$("checkMic").onclick = async () => {
+  if (micTest) return stopCheck();
+  const test = (micTest = { peak: 0 });
+  $("micResult").textContent =
+    "დაუშვით მიკროფონი. ტესტი ლოკალურია, ხმა არ იგზავნება.";
+  $("checkMic").textContent = "ტესტის გაჩერება";
+  try {
+    test.context = new AudioContext();
+    await test.context.resume();
+    if (test !== micTest) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: false,
+    });
+    if (test !== micTest) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    test.stream = stream;
+    await test.context.audioWorklet.addModule("./capture.js");
+    if (test !== micTest) return;
+    const sink = new AudioWorkletNode(test.context, "capture", {
+      numberOfOutputs: 0,
+    });
+    test.source = test.context.createMediaStreamSource(stream);
+    sink.port.onmessage = ({ data }) => {
+      if (test !== micTest) return;
+      let peak = 0;
+      for (const v of new Int16Array(data)) peak = Math.max(peak, Math.abs(v));
+      test.peak = Math.max(test.peak, peak);
+      $("level").value = Math.min(1, peak / 6000);
+    };
+    test.source.connect(sink);
+    $("level").hidden = false;
+    $("micResult").textContent =
+      "თქვით რამე 5 წამში. ტესტის ხმა მხოლოდ ამ მოწყობილობაზე მუშავდება.";
+    test.timer = setTimeout(
+      () =>
+        stopCheck(
+          test.peak > 150
+            ? "მიკროფონი ხმას იღებს. ტესტი დასრულდა."
+            : "ხმა ვერ დავაფიქსირე. შეამოწმეთ არჩეული მიკროფონი.",
+        ),
+      5000,
+    );
+  } catch (e) {
+    if (test === micTest) stopCheck(micError(e));
+  }
+};
+window.addEventListener("pagehide", () => stopCheck());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && micTest) stopCheck();
+});
 $("start").onclick = async () => {
+  stopCheck();
   const request = ++seq;
   try {
     busy = true;
@@ -462,9 +584,10 @@ $("start").onclick = async () => {
     };
     source.connect(recorder);
     send("voice");
-  } catch {
+  } catch (err) {
+    if (seq !== request) return;
     cleanup();
-    notice("მიკროფონი მიუწვდომელია. შეამოწმეთ ბრაუზერის ნებართვა.");
+    notice(micError(err));
     render();
   }
 };

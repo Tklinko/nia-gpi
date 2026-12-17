@@ -688,3 +688,22 @@ aside i {
     max-height: 105px;
   }
 }
+#setup button {
+  margin: auto;
+  padding: 6px 10px;
+}
+#voiceinfo {
+  font-weight: 600;
+  color: var(--ink);
+}
+#micCheck {
+  flex-wrap: wrap;
+}
+#micResult,
+#setupHint {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#level {
+  width: 110px;
+}
