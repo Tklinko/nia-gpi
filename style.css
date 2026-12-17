@@ -713,3 +713,19 @@ aside i {
   border: 1px solid #c9dcff;
   background: #fff;
 }
+#voiceSelector {
+  margin: 8px 0 12px;
+  color: var(--dim);
+}
+#voiceName {
+  font: inherit;
+  background: white;
+  color: var(--ink);
+  padding: 5px 16px;
+  border-radius: 8px;
+  border: 1px solid #c9dcff;
+  margin-left: 8px;
+}
+#controls:has(#voice:not([hidden])) {
+  max-height: 64%;
+}

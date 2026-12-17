@@ -259,7 +259,7 @@ async function connect() {
           render();
         }
       } else if (d.type === "finished") {
-        if (greeting && playing.size) {
+        if (live && playing.size) {
           draining = true;
           return;
         }
@@ -316,7 +316,9 @@ function render() {
         : s.gemini && $("ai").checked
           ? "Gemini Live"
           : "სცენარების რეჟიმი";
-  $("start").disabled = !s.gemini || busy || s.call;
+  $("voiceSelector").hidden = !s.gemini || busy;
+  $("start").disabled = !s.gemini || busy || s.call || s.voiceSeconds === 0;
+  $("intro").disabled = s.introAvailable === false;
   $("stop").hidden = !busy;
   if (busy && tab !== "voice") $("controls").prepend($("stop"));
   else $("mute").parentElement.append($("stop"));
@@ -337,7 +339,12 @@ function render() {
   $("voiceinfo").textContent = s.gemini
     ? s.call
       ? "ჯერ დაასრულეთ ზარის სიმულაცია."
-      : "Gemini Live · მაქსიმუმ 3 წუთი"
+      : s.voiceSeconds === 0 && !busy
+        ? "დღიური ხმოვანი ლიმიტი ამოიწურა. ჩატის სცენარები ხელმისაწვდომია."
+        : "Gemini Live · " +
+          (busy
+            ? "მიმდინარეობს კავშირი"
+            : "საუბრის ლიმიტი " + fmt(s.voiceSeconds ?? 180))
     : "ხმა გამორთულია · Gemini-ის გასაღები აკლია";
   $("calling").hidden = !s.call;
   $("call").disabled = busy;
@@ -463,7 +470,7 @@ function cut() {
   next = 0;
 }
 function play(raw) {
-  if (!audio || !live) return;
+  if (!audio || !live || draining) return;
   const pcm = new Int16Array(raw),
     buf = audio.createBuffer(1, pcm.length, 24000),
     floats = buf.getChannelData(0);
@@ -478,7 +485,8 @@ function play(raw) {
       render();
     }
   };
-  next = Math.max(next, audio.currentTime);
+  // Queue a small lead on startup or underrun. Never insert gaps between queued chunks.
+  if (next <= audio.currentTime) next = audio.currentTime + 0.18;
   n.start(next);
   next += buf.duration;
 }
@@ -597,7 +605,7 @@ $("intro").onclick = async () => {
     render();
     audio = new AudioContext();
     await audio.resume();
-    if (request === seq) send("intro");
+    if (request === seq) send("intro", { voice: $("voiceName").value });
   } catch {
     if (request !== seq) return;
     cleanup();
@@ -617,6 +625,7 @@ $("start").onclick = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
+        autoGainControl: false,
         echoCancellation: true,
         noiseSuppression: true,
       },
@@ -634,6 +643,7 @@ $("start").onclick = async () => {
     recorder.port.onmessage = (e) => {
       if (
         live &&
+        !draining &&
         media?.getAudioTracks()[0].enabled &&
         socket.readyState === 1 &&
         socket.bufferedAmount < 64000
@@ -641,7 +651,7 @@ $("start").onclick = async () => {
         socket.send(e.data);
     };
     source.connect(recorder);
-    send("voice");
+    send("voice", { voice: $("voiceName").value });
   } catch (err) {
     if (seq !== request) return;
     cleanup();
