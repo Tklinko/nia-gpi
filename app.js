@@ -258,6 +258,13 @@ async function connect() {
           limit = d.seconds;
           render();
         }
+      } else if (d.type === "cost") {
+        const total = d.live + d.tts;
+        $("sessionCost").hidden = false;
+        $("sessionCost").textContent =
+          total > 0
+            ? `ბოლო საუბარი · ${fmt(Math.round(d.seconds))} · შეფასება $${total.toFixed(4)} (Live $${d.live.toFixed(4)} + TTS $${d.tts.toFixed(4)})`
+            : "ბოლო საუბრის ხარჯი ჯერ უცნობია.";
       } else if (d.type === "finished") {
         if (live && playing.size) {
           draining = true;
@@ -318,7 +325,11 @@ function render() {
           : "სცენარების რეჟიმი";
   $("voiceSelector").hidden = !s.gemini || busy;
   $("start").disabled = !s.gemini || busy || s.call || s.voiceSeconds === 0;
-  $("intro").disabled = s.introAvailable === false;
+  const studio = $("voiceName").value === "Kore-3.8";
+  $("intro").disabled = !studio && s.introAvailable === false;
+  $("intro").textContent = studio
+    ? "მოუსმინე ნიას · უფასო ნიმუში"
+    : "მოუსმინე ნიას · AI";
   $("stop").hidden = !busy;
   if (busy && tab !== "voice") $("controls").prepend($("stop"));
   else $("mute").parentElement.append($("stop"));
@@ -596,6 +607,7 @@ window.addEventListener("pagehide", () => stopCheck());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && micTest) stopCheck();
 });
+$("voiceName").onchange = render;
 $("intro").onclick = async () => {
   if (busy || !state.gemini || socket?.readyState !== 1) return;
   stopCheck();
@@ -619,6 +631,7 @@ $("start").onclick = async () => {
   const request = ++seq;
   try {
     busy = true;
+    $("sessionCost").hidden = true;
     notice("");
     render();
     audio = new AudioContext();

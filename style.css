@@ -692,6 +692,13 @@ aside i {
   margin: auto;
   padding: 6px 10px;
 }
+#sessionCost {
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
 #voiceinfo {
   font-weight: 600;
   color: var(--ink);
@@ -718,6 +725,7 @@ aside i {
   color: var(--dim);
 }
 #voiceName {
+  max-width: 95%;
   font: inherit;
   background: white;
   color: var(--ink);
