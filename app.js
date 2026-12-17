@@ -486,7 +486,8 @@ function play(raw) {
     }
   };
   // Queue a small lead on startup or underrun. Never insert gaps between queued chunks.
-  if (next <= audio.currentTime) next = audio.currentTime + 0.18;
+  if (next <= audio.currentTime)
+    next = audio.currentTime + (location.protocol === "https:" ? 0.46 : 0.18);
   n.start(next);
   next += buf.duration;
 }
