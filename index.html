@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eff6ff">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' wss://*.trycloudflare.com ws://127.0.0.1:8095 ws://localhost:8095; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>NIA — AI Insurance Assistant · GPI × //liveTag</title>
+<link rel="stylesheet" href="./style.css">
+<script src="./app.js" defer></script>
+</head>
+<body>
+<header>
+ <div class="identity"><span class="mark" data-icon="audio-lines"></span>NIA <small>AI Insurance Assistant</small></div>
+ <div class="brand"><b>GPI</b><span>×</span><strong>//liveTag</strong></div>
+ <div class="row"><span class="badge">დემო</span><button id="logout" title="გასვლა" hidden data-icon="log-out"></button></div>
+</header>
+<main id="gate">
+ <div class="intro">
+  <canvas width="900" height="660" id="orb" aria-hidden="true"></canvas>
+  <h1>გამარჯობა, მე ნია ვარ</h1>
+  <p>თქვენი სადაზღვევო AI ასისტენტი</p>
+ </div>
+ <form id="login" class="card">
+  <span class="lock" data-icon="lock-keyhole"></span>
+  <h2>დემოზე შესვლა</h2>
+  <p>საუბრის დასაწყებად შეიყვანეთ წვდომის კოდი.</p>
+  <label for="code">წვდომის კოდი</label>
+  <div class="input"><i data-icon="key-round"></i><input id="code" placeholder="შეიყვანეთ კოდი" type="password" required autocomplete="off" maxlength="100"><button id="show" type="button" title="კოდის ჩვენება" data-icon="eye"></button></div>
+  <button class="primary" id="enter">შესვლა <i data-icon="arrow-right"></i></button>
+  <output id="error" role="alert"></output>
+ </form>
+</main>
+<main id="workspace" hidden>
+ <nav class="row">
+  <button data-tab="chat"><i data-icon="message-circle"></i>ჩატი</button>
+  <button data-tab="voice"><i data-icon="audio-lines"></i>ხმა</button>
+  <button data-tab="phone"><i data-icon="phone"></i>ზარი</button>
+  <button data-tab="sms"><i data-icon="message-square-text"></i>SMS</button>
+  <button id="admin" hidden data-tab="admin"><i data-icon="activity"></i>ადმინი</button>
+ </nav>
+ <section class="card conversation">
+  <div class="top row"><span class="mark" data-icon="audio-lines"></span><div><b>ნია</b><div id="status"></div></div>
+   <button id="reset" title="ახალი საუბარი"><i data-icon="plus"></i><span>ახალი საუბარი</span></button>
+  </div>
+  <div id="controls">
+   <div id="chat" hidden><label class="check"><input type="checkbox" id="ai"> Gemini Live · AI ჩატი</label></div>
+   <div id="voice" hidden>
+    <div id="wave" aria-hidden="true"></div>
+    <p id="voiceinfo"></p>
+    <div class="row center">
+    <button id="start" class="primary"><i data-icon="mic"></i>საუბრის დაწყება</button>
+    <button id="mute" hidden title="მიკროფონი" data-icon="mic-off"></button>
+    <button id="stop" class="danger" hidden>დასრულება</button>
+    </div>
+   </div>
+   <div id="phone" hidden>
+    <b>მიუთითეთ თქვენი მობილურის ნომერი და ნია დაგიკავშირდებათ.</b>
+    <p>სიმულაცია · რეალური ზარი არ განხორციელდება. დაიწყება ახალი ტექსტური დიალოგი.</p>
+    <div class="input">+995<input id="tel" inputmode="tel" placeholder="5XX XX XX XX" aria-label="მობილურის ნომერი"></div>
+    <label class="check"><input type="checkbox" id="callok">თანახმა ვარ AI ზარის სიმულაციაზე</label>
+    <button id="call" class="primary">ზარის სიმულაცია</button>
+   </div>
+   <div id="sms" hidden>
+    <b>SMS · სიმულაცია</b><p id="preview"></p>
+    <div id="smsform" hidden>
+     <div class="input">+995<input id="destination" inputmode="tel" placeholder="5XX XX XX XX" aria-label="SMS ნომერი"></div>
+     <label class="check"><input id="smsok" type="checkbox">თანახმა ვარ SMS-ის სიმულაციაზე</label>
+     <button id="sendSms" class="primary">SMS-ის მომზადება</button>
+    </div>
+    <output id="receipt"></output>
+   </div>
+   <div id="dashboard" hidden><button id="emergency" class="danger"></button><button id="refresh" data-icon="refresh-cw" title="განახლება"></button><div id="stats"></div></div>
+  </div>
+  <div id="calling" hidden><span id="timer"></span><button class="danger" id="hangup"><i data-icon="phone-off"></i>დასრულება</button></div>
+  <div id="history" aria-live="polite"></div>
+  <div id="options"></div>
+  <output id="notice" role="status"></output>
+  <form id="composer"><input id="message" placeholder="მიწერეთ ნიას…" required maxlength="240" aria-label="შეტყობინება" autocomplete="off"><button id="send" class="primary" data-icon="send-horizontal" title="გაგზავნა"></button></form>
+ </section>
+ <aside class="card">
+  <div class="row"><i data-icon="clipboard-list"></i><h3 id="title">განაცხადი</h3><span class="tag" id="progress"></span></div>
+  <div id="fields"></div>
+  <button class="primary" hidden id="confirm">დადასტურება</button>
+  <button id="goSMS" hidden>SMS-ის ნახვა <i data-icon="arrow-right"></i></button>
+  <p class="hint">გამოიყენეთ მხოლოდ გამოგონილი მონაცემები. არ მიუთითოთ პირადი ნომერი ან დიაგნოზი.</p>
+ </aside>
+</main>
+<footer><i data-icon="shield-check"></i>სადემონსტრაციო ვერსია <span>·</span> არ წარმოადგენს GPI-ის ოფიციალურ შეთავაზებას</footer>
+</body></html>
