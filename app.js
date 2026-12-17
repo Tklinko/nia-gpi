@@ -91,6 +91,8 @@ let state = {},
   retries = 0,
   partial = {},
   live = false,
+  greeting = false,
+  draining = false,
   busy = false,
   media,
   audio,
@@ -222,13 +224,17 @@ async function connect() {
         partial = d.parts;
         historyView();
       } else if (d.type === "ready") {
-        if (d.mode === "voice") {
+        if (d.mode === "voice" || d.mode === "intro") {
           live = true;
           started = Date.now();
           limit = d.seconds;
           render();
         }
       } else if (d.type === "finished") {
+        if (greeting && playing.size) {
+          draining = true;
+          return;
+        }
         cleanup();
         render();
       }
@@ -295,7 +301,9 @@ function render() {
   )
     ? "Mac-ზე გახსენით ~/Projects/NIA-GPI-DEMO/Set-Gemini.command და ჩასვით GPIProject-ის გასაღები. ჩატში ნუ ჩაწერთ."
     : "დემოს მფლობელმა უნდა დააკავშიროს Gemini სერვერზე. მანამდე ჩატში აირჩიეთ მომსახურება.";
-  $("mute").hidden = !live;
+  $("mute").hidden = !live || greeting;
+  $("intro").hidden = busy || !s.gemini || s.call;
+  $("send").disabled = busy && (!live || greeting);
   $("stop").hidden = !busy;
   $("voice").classList.toggle("live", live);
   $("voiceinfo").textContent = s.gemini
@@ -369,7 +377,6 @@ function render() {
   }
   $("confirm").hidden = !s.review;
   $("goSMS").hidden = !s.saved;
-  $("send").disabled = busy && !live;
 }
 $("ai").onchange = render;
 $("confirm").onclick = () => {
@@ -437,14 +444,19 @@ function play(raw) {
   n.buffer = buf;
   n.connect(audio.destination);
   playing.add(n);
-  n.onended = () => playing.delete(n);
+  n.onended = () => {
+    if (playing.delete(n) && draining && !playing.size) {
+      cleanup();
+      render();
+    }
+  };
   next = Math.max(next, audio.currentTime);
   n.start(next);
   next += buf.duration;
 }
 function cleanup() {
   seq++;
-  busy = live = false;
+  busy = live = greeting = draining = false;
   partial = {};
   cut();
   recorder?.disconnect();
@@ -547,6 +559,24 @@ window.addEventListener("pagehide", () => stopCheck());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && micTest) stopCheck();
 });
+$("intro").onclick = async () => {
+  if (busy || !state.gemini || socket?.readyState !== 1) return;
+  stopCheck();
+  notice("");
+  const request = ++seq;
+  try {
+    busy = greeting = true;
+    render();
+    audio = new AudioContext();
+    await audio.resume();
+    if (request === seq) send("intro");
+  } catch {
+    if (request !== seq) return;
+    cleanup();
+    notice("აუდიო ვერ ჩაირთო. შეამოწმეთ ბრაუზერის ხმის პარამეტრები.");
+    render();
+  }
+};
 $("start").onclick = async () => {
   stopCheck();
   const request = ++seq;
@@ -612,9 +642,11 @@ setInterval(() => {
     $("timer").textContent = "სიმულაცია · " + fmt(elapsed(callTime));
   if (live)
     $("voiceinfo").textContent =
-      (media?.getAudioTracks()[0].enabled
-        ? "გისმენთ"
-        : "მიკროფონი გამორთულია") +
+      (greeting
+        ? "ნია საუბრობს"
+        : media?.getAudioTracks()[0].enabled
+          ? "გისმენთ"
+          : "მიკროფონი გამორთულია") +
       " · " +
       fmt(elapsed(started)) +
       " / " +

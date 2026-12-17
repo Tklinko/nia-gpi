@@ -707,3 +707,9 @@ aside i {
 #level {
   width: 110px;
 }
+#intro {
+  margin: 8px auto 0;
+  padding: 7px 12px;
+  border: 1px solid #c9dcff;
+  background: #fff;
+}
