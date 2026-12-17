@@ -130,6 +130,34 @@ $("show").onclick = () => {
   icon($("show"), $("code").type === "password" ? "eye" : "eye-off");
 };
 $("logout").onclick = () => location.reload();
+// Local convenience only. The file stays in the browser and uses the same HMAC challenge.
+if (
+  ["http://127.0.0.1:8095", "http://localhost:8095"].includes(location.origin)
+) {
+  const choose = node("button", "", "შესვლა demo.txt ფაილით");
+  choose.type = "button";
+  choose.style.margin = "12px auto 0";
+  const file = node("input");
+  file.type = "file";
+  file.accept = ".txt";
+  file.hidden = true;
+  $("login").append(choose, file);
+  choose.onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (!f) return;
+    const code =
+      f.name === "demo.txt" && f.size <= 32 ? (await f.text()).trim() : "";
+    if (!/^[A-Za-z0-9_-]{24}$/.test(code)) {
+      $("error").textContent = "აირჩიეთ დემოს წვდომის ფაილი demo.txt.";
+      return;
+    }
+    $("code").type = "password";
+    $("code").value = code;
+    $("login").requestSubmit();
+  };
+}
 $("login").onsubmit = async (e) => {
   e.preventDefault();
   if (location.protocol === "file:") return;
